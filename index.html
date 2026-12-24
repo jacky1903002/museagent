@@ -188,7 +188,7 @@
 
             <div id="chartAssigneeCard" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
               <div class="flex items-center justify-between gap-2">
-                <h3 class="text-sm font-semibold">各 Muse 執行負載與完成數</h3>
+                <h3 class="text-sm font-semibold">主控與各 Muse 執行負載與完成數</h3>
                 <div class="flex gap-1.5">
                   <button onclick="exportElementPNG('chartAssigneeCard', 'Muse_負載分析圖')" class="px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-sky-700 border border-slate-700">PNG</button>
                   <button onclick="exportElementPDF('chartAssigneeCard', 'Muse_負載分析圖')" class="px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-indigo-600 border border-slate-700">PDF</button>
@@ -711,7 +711,7 @@
       });
 
       // Assignee Chart
-      const assignees = ["Muse1號", "Muse2號", "Muse3號", "Muse4號"];
+      const assignees = ["主控", "Muse1號", "Muse2號", "Muse3號", "Muse4號"];
       const doneByA = assignees.map(a => list.filter(t => t.assignee === a && t.status === "DONE").length);
       const otherByA = assignees.map(a => list.filter(t => t.assignee === a && t.status !== "DONE").length);
 
@@ -785,7 +785,7 @@
       const grid = document.getElementById("workflowWorkersGrid");
       grid.innerHTML = "";
       const list = getTasksArray();
-      const assignees = ["Muse1號", "Muse2號", "Muse3號", "Muse4號"];
+      const assignees = ["主控", "Muse1號", "Muse2號", "Muse3號", "Muse4號"];
 
       assignees.forEach((a) => {
         const myTasks = list.filter(t => t.assignee === a);
