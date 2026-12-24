@@ -115,7 +115,7 @@
           <button data-tab="roles" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 hover:bg-slate-800 transition flex items-center gap-1.5">
             <i data-lucide="users" class="w-3.5 h-3.5"></i> 角色分工與 GitHub 匯出
           </button>
-        </nav>
+                  <button data-tab="chat" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 hover:bg-slate-800 transition flex items-center gap-1.5">             <i data-lucide="messages-square" class="w-3.5 h-3.5"></i> 五帳號交流區           </button>         </nav>
 
         <!-- Excel 匯入/匯出 共通隱藏 input -->
         <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
@@ -425,7 +425,7 @@
 
         <div id="tab-roles-capture" class="export-target grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="rolesGrid"></div>
       </section>
-    </main>
+    <!-- TAB 6: 五帳號交流區 --> <section id="tab-chat" class="tab-panel hidden space-y-5"> <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4"> <div class="flex flex-wrap items-start justify-between gap-3"> <div> <h2 class="text-base font-semibold">五帳號交流區</h2> <p class="text-xs text-slate-400 mt-1">主控 (Master) 與 Muse1～4 號五個帳號登入後即可即時留言，訊息透過 Firebase 同步。</p> </div> <span id="chatStatus" class="text-[11px] px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">等待登入同步…</span> </div> <div class="flex flex-wrap items-center gap-2 text-xs"> <span class="text-slate-400">目前身分：</span> <select id="chatRole" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5"> <option value="主控 (Master)">主控 (Master)</option> <option value="Muse1號">Muse1號</option> <option value="Muse2號">Muse2號</option> <option value="Muse3號">Muse3號</option> <option value="Muse4號">Muse4號</option> </select> <span id="chatIdentity" class="text-indigo-300 font-mono"></span> </div> <div> <p class="text-xs text-slate-400 mb-2">目前在線帳號</p> <div id="chatPresence" class="flex flex-wrap gap-1.5 text-[11px] text-slate-400">尚無在線資料</div> </div> <div id="chatMessages" class="h-[480px] overflow-y-auto rounded-2xl bg-slate-950 border border-slate-800 p-4 space-y-3"> <p class="text-sm text-slate-500 text-center py-10">登入後載入即時訊息…</p> </div> <form id="chatForm" class="flex flex-col sm:flex-row gap-2"> <textarea id="chatInput" rows="2" maxlength="1000" required placeholder="輸入訊息，Enter 送出、Shift+Enter 換行…" class="flex-1 rounded-xl bg-slate-950 border border-slate-700 p-3 text-sm focus:outline-none focus:border-indigo-500"></textarea> <button id="chatSendBtn" type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">送出留言</button> </form> <p class="text-[11px] text-slate-500">每則訊息會記錄登入帳號、所選身分與時間；本人可刪除自己的留言。</p> </div> </section> </main>
   </div>
 
   <!-- ==================== 新增/編輯工單 Modal ==================== -->
@@ -501,7 +501,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getDatabase, ref, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getDatabase, ref, set, update, remove, onValue, push, serverTimestamp, query, orderByChild, limitToLast, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyA1hvfdD0CLxb9cW5u1_mvHmvWaYwYXo_c",
@@ -587,7 +587,7 @@
         document.getElementById("authScreen").classList.add("hidden");
         document.getElementById("appScreen").classList.remove("hidden");
         document.getElementById("userEmailBadge").textContent = user.email;
-        if (!dbSubscribed) subscribeDatabase();
+        if (!dbSubscribed) subscribeDatabase(); initChat(user);
         lucide.createIcons();
       } else {
         document.getElementById("authScreen").classList.remove("hidden");
@@ -1107,7 +1107,8 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    function escapeHtml(str) {
+     document.getElementById('chatRole').addEventListener('change', () => updateChatPresence()); document.getElementById('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('chatForm').requestSubmit(); } }); document.getElementById('chatForm').addEventListener('submit', async (e) => { e.preventDefault(); const input = document.getElementById('chatInput'); const text = input.value.trim(); if (!text) return; if (!currentChatUser) { showToast('請先登入後再留言'); return; } const btn = document.getElementById('chatSendBtn'); btn.disabled = true; try { await push(ref(db, 'museHub/chat/messages'), { text: text, uid: currentChatUser.uid, email: currentChatUser.email || '', role: document.getElementById('chatRole').value, createdAt: serverTimestamp(), createdAtText: nowFormatted() }); input.value = ''; updateChatPresence(); } catch (err) { showToast('留言失敗：' + err.message); } finally { btn.disabled = false; input.focus(); } }); let currentChatUser = null; let chatSubscribed = false; function initChat(user) { currentChatUser = user; const identity = document.getElementById('chatIdentity'); const status = document.getElementById('chatStatus'); if (!user) { identity.textContent = ''; status.textContent = '等待登入同步…'; return; } identity.textContent = user.email || ''; const savedRole = localStorage.getItem('museChatRole:' + user.uid); if (savedRole) document.getElementById('chatRole').value = savedRole; updateChatPresence(); if (chatSubscribed) return; chatSubscribed = true; const messagesQuery = query(ref(db, 'museHub/chat/messages'), orderByChild('createdAt'), limitToLast(200)); onValue(messagesQuery, (snap) => { renderChatMessages(snap.val() || {}); status.textContent = 'Firebase 即時同步中'; }, (err) => { status.textContent = '訊息同步失敗：' + err.message; }); onValue(ref(db, 'museHub/chat/presence'), (snap) => renderChatPresence(snap.val() || {})); } function updateChatPresence() { if (!currentChatUser) return; const role = document.getElementById('chatRole').value; localStorage.setItem('museChatRole:' + currentChatUser.uid, role); const presenceRef = ref(db, 'museHub/chat/presence/' + currentChatUser.uid); set(presenceRef, { email: currentChatUser.email || '', role: role, lastSeen: serverTimestamp() }); onDisconnect(presenceRef).remove(); } function renderChatPresence(presence) { const el = document.getElementById('chatPresence'); const list = Object.values(presence); if (!list.length) { el.textContent = '尚無在線資料'; return; } el.innerHTML = list.map((p) => '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' + escapeHtml(p.role || '帳號') + ' · ' + escapeHtml(p.email || '') + '</span>').join(''); } function renderChatMessages(messages) { const el = document.getElementById('chatMessages'); const list = Object.entries(messages).map(([key, m]) => ({ _key: key, ...m })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); if (!list.length) { el.innerHTML = '<p class="text-sm text-slate-500 text-center py-10">尚無訊息，成為第一位留言的帳號吧。</p>'; return; } el.innerHTML = list.map((m) => { const mine = currentChatUser && m.uid === currentChatUser.uid; const time = m.createdAt ? new Date(m.createdAt).toLocaleString('zh-TW', { hour12: false }) : (m.createdAtText || '送出中…'); const del = mine ? '<button type="button" onclick="deleteChatMessage(\'' + m._key + '\')" class="text-[11px] text-rose-300 hover:text-rose-200 ml-2">刪除</button>' : ''; return '<div class="flex ' + (mine ? 'justify-end' : 'justify-start') + '"><div class="max-w-[85%] sm:max-w-[70%] rounded-2xl px-4 py-3 ' + (mine ? 'bg-indigo-600 text-white' : 'bg-slate-900 border border-slate-700 text-slate-100') + '"><div class="flex flex-wrap items-center gap-x-2 text-[11px] ' + (mine ? 'text-indigo-100' : 'text-slate-400') + '"><strong>' + escapeHtml(m.role || '帳號') + '</strong><span class="font-mono">' + escapeHtml(m.email || '') + '</span><span>' + escapeHtml(time) + '</span>' + del + '</div><p class="text-sm leading-relaxed mt-1 break-words">' + escapeHtml(m.text || '').split(String.fromCharCode(10)).join('<br>')
++ '</p></div></div>'; }).join(''); el.scrollTop = el.scrollHeight; } window.deleteChatMessage = async function (key) { if (!confirm('確定要刪除這則留言嗎？')) return; await remove(ref(db, 'museHub/chat/messages/' + key)); }; function escapeHtml(str) {
       return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
