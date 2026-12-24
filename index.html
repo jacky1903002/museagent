@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Muse 星狀串連協作中控台 | Enterprise Hub</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- SheetJS (Excel 匯入/匯出) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- html2canvas & jsPDF (高畫質 PNG/PDF 匯出) -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
+    body { font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif; }
+    .tab-active { background: rgb(79 70 229); color: #fff; border-color: rgb(99 102 241); }
+    .export-target { background-color: #0f172a; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+
+  <!-- ==================== 登入畫面 ==================== -->
+  <div id="authScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl space-y-6">
+      <div class="text-center space-y-2">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-400">
+          <i data-lucide="network" class="w-7 h-7"></i>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight">Muse 星狀串連協作平台</h1>
+        <p class="text-sm text-slate-400">1 主控 + 4 執行者 · Firebase 即時協作中控台</p>
+      </div>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">電子郵件帳號</label>
+          <input id="loginEmail" type="email" required placeholder="name@example.com"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">密碼</label>
+          <input id="loginPassword" type="password" required placeholder="••••••••"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div id="authError" class="hidden rounded-xl bg-rose-950/60 border border-rose-800 px-3.5 py-2.5 text-xs text-rose-200"></div>
+        <button id="loginBtn" type="submit"
+          class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-medium text-sm transition flex items-center justify-center gap-2">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          登入協作中控台
+        </button>
+      </form>
+      <p class="text-[11px] text-center text-slate-500">
+        使用已註冊之 Firebase Authentication 帳號密碼驗證登入
+      </p>
+    </div>
+  </div>
+
+  <!-- ==================== 主系統介面 ==================== -->
+  <div id="appScreen" class="hidden min-h-screen flex flex-col">
+    <!-- 頂部狀態列 -->
+    <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800">
+      <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+            <i data-lucide="network" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="text-base md:text-lg font-bold leading-tight">Muse 星狀串連協作中控台</h1>
+            <p class="text-[11px] text-slate-400">Project: <span class="font-mono text-indigo-300">museagent-2e3e0</span> · 1 主控 (Master) × 4 執行者 (Muse1~4號)</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <!-- 即時連線狀態 -->
+          <span id="connBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
+            <span id="connDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="connText">連線檢查中...</span>
+          </span>
+          <!-- 上次儲存時間 -->
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
+            <i data-lucide="clock" class="w-3.5 h-3.5 text-slate-400"></i>
+            上次儲存：<span id="lastSavedText" class="font-mono text-emerald-400">尚未儲存</span>
+          </span>
+          <!-- 登入帳號與登出 -->
+          <span id="userEmailBadge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300"></span>
+          <button id="logoutBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/70 border border-slate-700 text-slate-200 transition flex items-center gap-1">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i> 登出
+          </button>
+        </div>
+      </div>
+
+      <!-- 分頁導覽與全局工具列 -->
+      <div class="max-w-[1600px] mx-auto px-4 pb-3 flex flex-wrap items-center justify-between gap-2">
+        <nav class="flex flex-wrap gap-1.5" id="tabNav">
+          <button data-tab="overview" class="tab-btn tab-active px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 hover:bg-slate-800 transition flex items-center gap-1.5">
+            <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> 戰情總覽與分析
+          </button>
+          <button data-tab="kanban" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 hover:bg-slate-800 transition flex items-center gap-1.5">
+            <i data-lucide="kanban-square" class="w-3.5 h-3.5"></i> 共用任務看板 (中繼站)
+          </button>
+          <button data-tab="workflow" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 hover:bg-slate-800 transition flex items-center gap-1.5">
+            <i data-lucide="git-branch" class="w-3.5 h-3.5"></i> 5 步驟閉環執行
+          </button>
+          <button data-tab="report" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 hover:bg-slate-800 transition flex items-center gap-1.5">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i> 主控驗收與最終報告
+          </button>
+          <button data-tab="roles" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 hover:bg-slate-800 transition flex items-center gap-1.5">
+            <i data-lucide="users" class="w-3.5 h-3.5"></i> 角色分工與 GitHub 匯出
+          </button>
+        </nav>
+
+        <!-- Excel 匯入/匯出 共通隱藏 input -->
+        <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+      </div>
+    </header>
+
+    <!-- 內容區 -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 md:p-6 space-y-6">
+
+      <!-- ==================== TAB 1: 戰情總覽與分析 ==================== -->
+      <section id="tab-overview" class="tab-panel space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+          <div>
+            <h2 class="text-sm font-semibold">戰情總覽與分析報表</h2>
+            <p class="text-[11px] text-slate-400">即時統計任務狀態分佈、各 Muse 負載與重試風險</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="triggerExcelImport()" class="px-2.5 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center gap-1">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> 匯入 Excel
+            </button>
+            <button onclick="exportTasksExcel('overview')" class="px-2.5 py-1.5 rounded-lg text-xs bg-emerald-700 hover:bg-emerald-600 text-white flex items-center gap-1">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> 匯出 Excel
+            </button>
+            <button onclick="exportElementPNG('tab-overview-capture', 'Muse_戰情總覽')" class="px-2.5 py-1.5 rounded-lg text-xs bg-sky-700 hover:bg-sky-600 text-white flex items-center gap-1">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i> 整頁 PNG
+            </button>
+            <button onclick="exportElementPDF('tab-overview-capture', 'Muse_戰情總覽')" class="px-2.5 py-1.5 rounded-lg text-xs bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1">
+              <i data-lucide="file-down" class="w-3.5 h-3.5"></i> 整頁 PDF
+            </button>
+          </div>
+        </div>
+
+        <div id="tab-overview-capture" class="export-target space-y-5 p-3 rounded-2xl">
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <p class="text-xs text-slate-400">總工單數</p>
+              <p id="kpiTotal" class="text-2xl font-bold mt-1 font-mono">0</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <p class="text-xs text-slate-400">PENDING 待領</p>
+              <p id="kpiPending" class="text-2xl font-bold mt-1 font-mono text-slate-200">0</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <p class="text-xs text-slate-400">RUNNING 執行中</p>
+              <p id="kpiRunning" class="text-2xl font-bold mt-1 font-mono text-amber-400">0</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+              <p class="text-xs text-slate-400">DONE 已完成</p>
+              <p id="kpiDone" class="text-2xl font-bold mt-1 font-mono text-emerald-400">0</p>
+            </div>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 col-span-2 lg:col-span-1">
+              <p class="text-xs text-slate-400">ERROR 異常 (含需介入)</p>
+              <p id="kpiError" class="text-2xl font-bold mt-1 font-mono text-rose-400">0</p>
+            </div>
+          </div>
+
+          <!-- Charts -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div id="chartStatusCard" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-semibold">任務狀態分佈圖</h3>
+                <div class="flex gap-1.5">
+                  <button onclick="exportElementPNG('chartStatusCard', 'Muse_狀態分佈圖')" class="px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-sky-700 border border-slate-700">PNG</button>
+                  <button onclick="exportElementPDF('chartStatusCard', 'Muse_狀態分佈圖')" class="px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-indigo-600 border border-slate-700">PDF</button>
+                </div>
+              </div>
+              <div class="h-64 relative"><canvas id="statusChart"></canvas></div>
+            </div>
+
+            <div id="chartAssigneeCard" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-semibold">各 Muse 執行負載與完成數</h3>
+                <div class="flex gap-1.5">
+                  <button onclick="exportElementPNG('chartAssigneeCard', 'Muse_負載分析圖')" class="px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-sky-700 border border-slate-700">PNG</button>
+                  <button onclick="exportElementPDF('chartAssigneeCard', 'Muse_負載分析圖')" class="px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-indigo-600 border border-slate-700">PDF</button>
+                </div>
+              </div>
+              <div class="h-64 relative"><canvas id="assigneeChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: 共用任務看板 (中繼站) ==================== -->
+      <section id="tab-kanban" class="tab-panel hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+          <div>
+            <h2 class="text-sm font-semibold">共用任務看板（狀態機中繼站）</h2>
+            <p class="text-[11px] text-slate-400">支援 PENDING / RUNNING / DONE / ERROR 與自動 retry_count 追蹤</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="openTaskModal()" class="px-3 py-1.5 rounded-lg text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-medium flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> 新增工單
+            </button>
+            <button onclick="autoRetryErrors()" class="px-2.5 py-1.5 rounded-lg text-xs bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1">
+              <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> 自動重派異常 (&lt;2)
+            </button>
+            <button onclick="triggerExcelImport()" class="px-2.5 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center gap-1">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> 匯入 Excel
+            </button>
+            <button onclick="exportTasksExcel('kanban')" class="px-2.5 py-1.5 rounded-lg text-xs bg-emerald-700 hover:bg-emerald-600 text-white flex items-center gap-1">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> 匯出 Excel
+            </button>
+            <button onclick="exportElementPNG('tab-kanban-capture', 'Muse_任務看板')" class="px-2.5 py-1.5 rounded-lg text-xs bg-sky-700 hover:bg-sky-600 text-white flex items-center gap-1">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i> 匯出 PNG
+            </button>
+            <button onclick="exportElementPDF('tab-kanban-capture', 'Muse_任務看板')" class="px-2.5 py-1.5 rounded-lg text-xs bg-indigo-700 hover:bg-indigo-600 text-white flex items-center gap-1">
+              <i data-lucide="file-down" class="w-3.5 h-3.5"></i> 匯出 PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- 篩選列 -->
+        <div class="flex flex-wrap gap-2 items-center">
+          <select id="filterAssignee" onchange="renderKanban()" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs">
+            <option value="ALL">全部對象 (Muse1~4號)</option>
+            <option value="Muse1號">Muse1號</option>
+            <option value="Muse2號">Muse2號</option>
+            <option value="Muse3號">Muse3號</option>
+            <option value="Muse4號">Muse4號</option>
+          </select>
+          <select id="filterStatus" onchange="renderKanban()" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs">
+            <option value="ALL">全部狀態</option>
+            <option value="PENDING">PENDING</option>
+            <option value="RUNNING">RUNNING</option>
+            <option value="DONE">DONE</option>
+            <option value="ERROR">ERROR</option>
+          </select>
+          <input id="filterSearch" oninput="renderKanban()" type="text" placeholder="搜尋 task_id / prompt..."
+            class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs w-56 focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <div id="tab-kanban-capture" class="export-target bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-950 text-slate-300 border-b border-slate-800">
+                <tr>
+                  <th class="px-3 py-3 font-medium whitespace-nowrap">task_id</th>
+                  <th class="px-3 py-3 font-medium whitespace-nowrap">assignee</th>
+                  <th class="px-3 py-3 font-medium whitespace-nowrap">status</th>
+                  <th class="px-3 py-3 font-medium min-w-[220px]">prompt (指令)</th>
+                  <th class="px-3 py-3 font-medium min-w-[160px]">input_path</th>
+                  <th class="px-3 py-3 font-medium min-w-[180px]">output_path</th>
+                  <th class="px-3 py-3 font-medium text-center whitespace-nowrap">retry_count</th>
+                  <th class="px-3 py-3 font-medium text-right whitespace-nowrap">操作</th>
+                </tr>
+              </thead>
+              <tbody id="kanbanTbody" class="divide-y divide-slate-800/80"></tbody>
+            </table>
+          </div>
+          <div id="kanbanEmpty" class="hidden py-10 text-center text-sm text-slate-400">
+            目前沒有符合條件的任務工單，請點擊「新增工單」或到「5 步驟閉環執行」一鍵派工。
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 5 步驟閉環執行 ==================== -->
+      <section id="tab-workflow" class="tab-panel hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+          <div>
+            <h2 class="text-sm font-semibold">完整運作流程（5 步驟閉環）</h2>
+            <p class="text-[11px] text-slate-400">派工 → 領單鎖定 → 獨立執行產出 → 回報更新 → 驗收與彙整</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="triggerExcelImport()" class="px-2.5 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center gap-1">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> 匯入 Excel
+            </button>
+            <button onclick="exportTasksExcel('workflow')" class="px-2.5 py-1.5 rounded-lg text-xs bg-emerald-700 hover:bg-emerald-600 text-white flex items-center gap-1">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> 匯出 Excel
+            </button>
+            <button onclick="exportElementPNG('tab-workflow-capture', 'Muse_5步驟閉環')" class="px-2.5 py-1.5 rounded-lg text-xs bg-sky-700 hover:bg-sky-600 text-white flex items-center gap-1">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i> 匯出 PNG
+            </button>
+            <button onclick="exportElementPDF('tab-workflow-capture', 'Muse_5步驟閉環')" class="px-2.5 py-1.5 rounded-lg text-xs bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1">
+              <i data-lucide="file-down" class="w-3.5 h-3.5"></i> 匯出 PDF
+            </button>
+          </div>
+        </div>
+
+        <div id="tab-workflow-capture" class="export-target space-y-4">
+          <!-- Step 1: Master 派工 -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <h3 class="font-semibold text-sm flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs inline-flex items-center justify-center">1</span>
+                派工（Master 主控 → 中繼站）
+              </h3>
+              <span class="text-[11px] text-slate-400">驗證：看板新增 4 筆 PENDING 工單</span>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              <div class="lg:col-span-2">
+                <label class="block text-xs text-slate-400 mb-1">總目標輸入</label>
+                <textarea id="masterGoalInput" rows="2" placeholder="輸入大任務總目標，例如：整理 Q1 產能與良率重點，產出風險清單與主管簡報大綱..."
+                  class="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-sm focus:outline-none focus:border-indigo-500"></textarea>
+              </div>
+              <div class="space-y-2">
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">預設 input_path</label>
+                  <input id="defaultInputPath" type="text" value="C:\MuseHub\raw\data.xlsx"
+                    class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs font-mono" />
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">預設 output_path</label>
+                  <input id="defaultOutputPath" type="text" value="muse主控雲端硬碟150G對應資料夾"
+                    class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs" />
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="dispatchFourTasks()" class="px-4 py-2 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5">
+                <i data-lucide="send" class="w-3.5 h-3.5"></i> 一鍵拆解並派發 4 筆工單 (Muse1~4號)
+              </button>
+              <button onclick="copyMasterSplitPrompt()" class="px-3 py-2 rounded-xl text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700">
+                複製主控拆解 Prompt
+              </button>
+            </div>
+          </div>
+
+          <!-- Step 2~4: Workers 快速面板 -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="workflowWorkersGrid"></div>
+
+          <!-- Step 5: Master 驗收與彙整 -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <h3 class="font-semibold text-sm flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs inline-flex items-center justify-center">5</span>
+                驗收與彙整（Master 收尾）
+              </h3>
+              <span id="batchGateBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">檢查中...</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="autoRetryErrors()" class="px-3 py-1.5 rounded-lg text-xs bg-amber-600 hover:bg-amber-500 text-white">
+                異常自動重派 (retry_count &lt; 2)
+              </button>
+              <button onclick="copySynthesisPrompt()" class="px-3 py-1.5 rounded-lg text-xs bg-emerald-600 hover:bg-emerald-500 text-white">
+                複製主控彙整 Prompt
+              </button>
+              <button onclick="switchTab('report')" class="px-3 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700">
+                前往最終報告分頁 →
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: 主控驗收與最終報告 ==================== -->
+      <section id="tab-report" class="tab-panel hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+          <div>
+            <h2 class="text-sm font-semibold">主控驗收與最終報告</h2>
+            <p class="text-[11px] text-slate-400">彙整 4 個子 Muse 的回報成果並即時儲存至 Firebase</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="triggerExcelImport()" class="px-2.5 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center gap-1">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> 匯入 Excel
+            </button>
+            <button onclick="exportTasksExcel('report')" class="px-2.5 py-1.5 rounded-lg text-xs bg-emerald-700 hover:bg-emerald-600 text-white flex items-center gap-1">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> 匯出 Excel
+            </button>
+            <button onclick="exportElementPNG('tab-report-capture', 'Muse_最終報告')" class="px-2.5 py-1.5 rounded-lg text-xs bg-sky-700 hover:bg-sky-600 text-white flex items-center gap-1">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i> 匯出 PNG
+            </button>
+            <button onclick="exportElementPDF('tab-report-capture', 'Muse_最終報告')" class="px-2.5 py-1.5 rounded-lg text-xs bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1">
+              <i data-lucide="file-down" class="w-3.5 h-3.5"></i> 匯出 PDF
+            </button>
+          </div>
+        </div>
+
+        <div id="tab-report-capture" class="export-target bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold">最終彙整報告（即時存檔）</h3>
+            <button onclick="downloadMarkdownReport()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700">
+              下載 Markdown (.md)
+            </button>
+          </div>
+          <textarea id="finalReportInput" rows="12" placeholder="貼上主控 Muse 交叉比對與總結後的最終報告..."
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 p-4 text-sm leading-relaxed focus:outline-none focus:border-emerald-500"></textarea>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: 角色分工與 GitHub 匯出 ==================== -->
+      <section id="tab-roles" class="tab-panel hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+          <div>
+            <h2 class="text-sm font-semibold">角色分工與 GitHub 中繼站匯出</h2>
+            <p class="text-[11px] text-slate-400">管理 5 個 Edge 獨立設定檔 (Profile) 定位與 JSON/Markdown 檔案匯出</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="exportTasksExcel('roles')" class="px-2.5 py-1.5 rounded-lg text-xs bg-emerald-700 hover:bg-emerald-600 text-white flex items-center gap-1">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> 匯出 Excel
+            </button>
+            <button onclick="exportGitHubJSON()" class="px-2.5 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700">
+              匯出 GitHub JSON
+            </button>
+            <button onclick="exportGitHubMarkdown()" class="px-2.5 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700">
+              匯出 GitHub MD
+            </button>
+            <button onclick="exportElementPNG('tab-roles-capture', 'Muse_角色分工')" class="px-2.5 py-1.5 rounded-lg text-xs bg-sky-700 hover:bg-sky-600 text-white flex items-center gap-1">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i> 匯出 PNG
+            </button>
+            <button onclick="exportElementPDF('tab-roles-capture', 'Muse_角色分工')" class="px-2.5 py-1.5 rounded-lg text-xs bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1">
+              <i data-lucide="file-down" class="w-3.5 h-3.5"></i> 匯出 PDF
+            </button>
+          </div>
+        </div>
+
+        <div id="tab-roles-capture" class="export-target grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="rolesGrid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== 新增/編輯工單 Modal ==================== -->
+  <div id="taskModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="taskModalTitle" class="text-base font-semibold">新增任務工單</h3>
+        <button onclick="closeTaskModal()" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form id="taskForm" class="space-y-3 text-xs">
+        <input type="hidden" id="editTaskKey" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">task_id</label>
+            <input id="fTaskId" required type="text" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 font-mono" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">assignee</label>
+            <select id="fAssignee" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2">
+              <option value="Muse1號">Muse1號</option>
+              <option value="Muse2號">Muse2號</option>
+              <option value="Muse3號">Muse3號</option>
+              <option value="Muse4號">Muse4號</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">status</label>
+            <select id="fStatus" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2">
+              <option value="PENDING">PENDING</option>
+              <option value="RUNNING">RUNNING</option>
+              <option value="DONE">DONE</option>
+              <option value="ERROR">ERROR</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">retry_count</label>
+            <input id="fRetryCount" type="number" min="0" max="10" value="0" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">prompt (主控給的具體指令)</label>
+          <textarea id="fPrompt" rows="3" required class="w-full rounded-lg bg-slate-950 border border-slate-700 p-2.5"></textarea>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">input_path</label>
+            <input id="fInputPath" type="text" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 font-mono" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">output_path</label>
+            <input id="fOutputPath" type="text" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">回報內容 / 錯誤原因</label>
+          <textarea id="fOutputText" rows="3" placeholder="子 Muse 完成後的摘要或 ERROR 原因..." class="w-full rounded-lg bg-slate-950 border border-slate-700 p-2.5"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeTaskModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700">取消</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium">儲存至 Firebase</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-xs text-white shadow-xl"></div>
+
+  <!-- ==================== Firebase Modular SDK ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getDatabase, ref, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyA1hvfdD0CLxb9cW5u1_mvHmvWaYwYXo_c",
+      authDomain: "museagent-2e3e0.firebaseapp.com",
+      databaseURL: "https://museagent-2e3e0-default-rtdb.firebaseio.com",
+      projectId: "museagent-2e3e0",
+      storageBucket: "museagent-2e3e0.firebasestorage.app",
+      messagingSenderId: "12233141009",
+      appId: "1:12233141009:web:a9c5a653c700097b323ab0",
+      measurementId: "G-SHE7Y3PHPC"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    try { getAnalytics(app); } catch (_) {}
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    const DEFAULT_ROLES = [
+      { id: "Master", name: "主控 (Master / PM)", profile: "Edge Profile 0 - Master", focus: "拆解大任務、寫入工單、檢查結果、異常重派、彙整最終報告。" },
+      { id: "Muse1號", name: "執行者 A (Muse1號)", profile: "Edge Profile 1 - Muse1", focus: "情報蒐集、背景研究、外部參考資料整理。" },
+      { id: "Muse2號", name: "執行者 B (Muse2號)", profile: "Edge Profile 2 - Muse2", focus: "數據分析、步驟拆解、量化指標與資源評估。" },
+      { id: "Muse3號", name: "執行者 C (Muse3號)", profile: "Edge Profile 3 - Muse3", focus: "文案撰寫、結構化文件產出、簡報重點製作。" },
+      { id: "Muse4號", name: "執行者 D (Muse4號)", profile: "Edge Profile 4 - Muse4", focus: "風險審查、矛盾抓漏、品質校對與驗收檢核。" }
+    ];
+
+    let state = {
+      meta: {
+        masterGoal: "",
+        defaultInputPath: "C:\\MuseHub\\raw\\data.xlsx",
+        defaultOutputPath: "muse主控雲端硬碟150G對應資料夾",
+        finalReport: "",
+        lastSaved: ""
+      },
+      tasks: {},
+      roles: DEFAULT_ROLES
+    };
+
+    let statusChart = null;
+    let assigneeChart = null;
+    let dbSubscribed = false;
+
+    const showToast = (msg) => {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add("hidden"), 2500);
+    };
+
+    const nowFormatted = () => {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    };
+
+    const generateTaskId = (seq = 1) => {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `T${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(seq)}`;
+    };
+
+    async function touchLastSaved() {
+      const ts = nowFormatted();
+      await update(ref(db, "museHub/meta"), { lastSaved: ts });
+    }
+
+    // 即時連線監聽
+    onValue(ref(db, ".info/connected"), (snap) => {
+      const dot = document.getElementById("connDot");
+      const text = document.getElementById("connText");
+      if (snap.val() === true) {
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400";
+        text.textContent = "Firebase 已連線";
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-rose-400 animate-pulse";
+        text.textContent = "連線中斷 / 重連中";
+      }
+    });
+
+    // 驗證登入狀態
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        document.getElementById("authScreen").classList.add("hidden");
+        document.getElementById("appScreen").classList.remove("hidden");
+        document.getElementById("userEmailBadge").textContent = user.email;
+        if (!dbSubscribed) subscribeDatabase();
+        lucide.createIcons();
+      } else {
+        document.getElementById("authScreen").classList.remove("hidden");
+        document.getElementById("appScreen").classList.add("hidden");
+      }
+    });
+
+    // 登入表單
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const errEl = document.getElementById("authError");
+      errEl.classList.add("hidden");
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        showToast("登入成功，已同步雲端資料");
+      } catch (err) {
+        errEl.textContent = `登入失敗：${err.message}`;
+        errEl.classList.remove("hidden");
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));
+
+    function subscribeDatabase() {
+      dbSubscribed = true;
+      onValue(ref(db, "museHub"), (snap) => {
+        const val = snap.val();
+        if (val) {
+          state.meta = { ...state.meta, ...(val.meta || {}) };
+          state.tasks = val.tasks || {};
+          state.roles = Array.isArray(val.roles) && val.roles.length ? val.roles : DEFAULT_ROLES;
+        }
+        syncMetaToUI();
+        renderAll();
+      });
+    }
+
+    function syncMetaToUI() {
+      document.getElementById("lastSavedText").textContent = state.meta.lastSaved || "尚未儲存";
+      const goalEl = document.getElementById("masterGoalInput");
+      if (document.activeElement !== goalEl) goalEl.value = state.meta.masterGoal || "";
+      const inEl = document.getElementById("defaultInputPath");
+      if (document.activeElement !== inEl) inEl.value = state.meta.defaultInputPath || "C:\\MuseHub\\raw\\data.xlsx";
+      const outEl = document.getElementById("defaultOutputPath");
+      if (document.activeElement !== outEl) outEl.value = state.meta.defaultOutputPath || "muse主控雲端硬碟150G對應資料夾";
+      const repEl = document.getElementById("finalReportInput");
+      if (document.activeElement !== repEl) repEl.value = state.meta.finalReport || "";
+    }
+
+    // Meta 欄位防抖即時儲存
+    let metaTimer = null;
+    ["masterGoalInput", "defaultInputPath", "defaultOutputPath", "finalReportInput"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => {
+        clearTimeout(metaTimer);
+        metaTimer = setTimeout(async () => {
+          const ts = nowFormatted();
+          await update(ref(db, "museHub/meta"), {
+            masterGoal: document.getElementById("masterGoalInput").value,
+            defaultInputPath: document.getElementById("defaultInputPath").value,
+            defaultOutputPath: document.getElementById("defaultOutputPath").value,
+            finalReport: document.getElementById("finalReportInput").value,
+            lastSaved: ts
+          });
+        }, 500);
+      });
+    });
+
+    function getTasksArray() {
+      return Object.entries(state.tasks || {}).map(([key, t]) => ({ _key: key, ...t }))
+        .sort((a, b) => (a.task_id || "").localeCompare(b.task_id || ""));
+    }
+
+    function statusClass(s) {
+      if (s === "RUNNING") return "bg-amber-500/20 text-amber-300 border-amber-500/40";
+      if (s === "DONE") return "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+      if (s === "ERROR") return "bg-rose-500/20 text-rose-300 border-rose-500/40";
+      return "bg-slate-700/60 text-slate-300 border-slate-600";
+    }
+
+    function renderAll() {
+      renderOverview();
+      renderKanban();
+      renderWorkflowWorkers();
+      renderRoles();
+      lucide.createIcons();
+    }
+
+    function renderOverview() {
+      const list = getTasksArray();
+      const pending = list.filter(t => t.status === "PENDING").length;
+      const running = list.filter(t => t.status === "RUNNING").length;
+      const done = list.filter(t => t.status === "DONE").length;
+      const error = list.filter(t => t.status === "ERROR").length;
+
+      document.getElementById("kpiTotal").textContent = list.length;
+      document.getElementById("kpiPending").textContent = pending;
+      document.getElementById("kpiRunning").textContent = running;
+      document.getElementById("kpiDone").textContent = done;
+      document.getElementById("kpiError").textContent = error;
+
+      // Status Chart
+      const ctx1 = document.getElementById("statusChart").getContext("2d");
+      if (statusChart) statusChart.destroy();
+      statusChart = new Chart(ctx1, {
+        type: "doughnut",
+        data: {
+          labels: ["PENDING", "RUNNING", "DONE", "ERROR"],
+          datasets: [{
+            data: [pending, running, done, error],
+            backgroundColor: ["#64748b", "#f59e0b", "#10b981", "#f43f5e"],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1" } } }
+        }
+      });
+
+      // Assignee Chart
+      const assignees = ["Muse1號", "Muse2號", "Muse3號", "Muse4號"];
+      const doneByA = assignees.map(a => list.filter(t => t.assignee === a && t.status === "DONE").length);
+      const otherByA = assignees.map(a => list.filter(t => t.assignee === a && t.status !== "DONE").length);
+
+      const ctx2 = document.getElementById("assigneeChart").getContext("2d");
+      if (assigneeChart) assigneeChart.destroy();
+      assigneeChart = new Chart(ctx2, {
+        type: "bar",
+        data: {
+          labels: assignees,
+          datasets: [
+            { label: "已完成 (DONE)", data: doneByA, backgroundColor: "#10b981", borderRadius: 6 },
+            { label: "進行/待辦/異常", data: otherByA, backgroundColor: "#6366f1", borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, ticks: { color: "#cbd5e1" }, grid: { display: false } },
+            y: { stacked: true, beginAtZero: true, ticks: { color: "#cbd5e1", stepSize: 1 }, grid: { color: "#1e293b" } }
+          },
+          plugins: { legend: { labels: { color: "#cbd5e1" } } }
+        }
+      });
+    }
+
+    window.renderKanban = function () {
+      const fA = document.getElementById("filterAssignee").value;
+      const fS = document.getElementById("filterStatus").value;
+      const q = document.getElementById("filterSearch").value.trim().toLowerCase();
+
+      const filtered = getTasksArray().filter(t => {
+        if (fA !== "ALL" && t.assignee !== fA) return false;
+        if (fS !== "ALL" && t.status !== fS) return false;
+        if (q && !`${t.task_id} ${t.prompt} ${t.output_text || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById("kanbanTbody");
+      const empty = document.getElementById("kanbanEmpty");
+      tbody.innerHTML = "";
+      empty.classList.toggle("hidden", filtered.length > 0);
+
+      filtered.forEach(t => {
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-800/40";
+        tr.innerHTML = `
+          <td class="px-3 py-3 font-mono text-indigo-300 whitespace-nowrap">${escapeHtml(t.task_id)}</td>
+          <td class="px-3 py-3 whitespace-nowrap font-medium">${escapeHtml(t.assignee)}</td>
+          <td class="px-3 py-3 whitespace-nowrap">
+            <select onchange="quickUpdateStatus('${t._key}', this.value)"
+              class="rounded-full px-2.5 py-0.5 text-[11px] border ${statusClass(t.status)} bg-transparent focus:outline-none">
+              ${["PENDING","RUNNING","DONE","ERROR"].map(s => `<option class="bg-slate-900 text-white" value="${s}" ${t.status===s?"selected":""}>${s}</option>`).join("")}
+            </select>
+          </td>
+          <td class="px-3 py-3 text-slate-200 max-w-xs truncate" title="${escapeHtml(t.prompt)}">${escapeHtml(t.prompt)}</td>
+          <td class="px-3 py-3 font-mono text-slate-400 max-w-[180px] truncate" title="${escapeHtml(t.input_path)}">${escapeHtml(t.input_path || "-")}</td>
+          <td class="px-3 py-3 text-slate-400 max-w-[180px] truncate" title="${escapeHtml(t.output_path)}">${escapeHtml(t.output_path || "-")}</td>
+          <td class="px-3 py-3 text-center font-mono ${Number(t.retry_count) >= 2 ? "text-rose-400 font-bold" : "text-slate-300"}">${t.retry_count || 0}</td>
+          <td class="px-3 py-3 text-right whitespace-nowrap space-x-1">
+            <button onclick="copySingleTaskPrompt('${t._key}')" class="px-2 py-1 rounded bg-indigo-600/80 hover:bg-indigo-500 text-[11px]">複製</button>
+            <button onclick="editTask('${t._key}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px]">編輯</button>
+            <button onclick="deleteTask('${t._key}')" class="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-800 text-rose-200 text-[11px]">刪除</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    };
+
+    function renderWorkflowWorkers() {
+      const grid = document.getElementById("workflowWorkersGrid");
+      grid.innerHTML = "";
+      const list = getTasksArray();
+      const assignees = ["Muse1號", "Muse2號", "Muse3號", "Muse4號"];
+
+      assignees.forEach((a) => {
+        const myTasks = list.filter(t => t.assignee === a);
+        const latest = myTasks[myTasks.length - 1];
+        const card = document.createElement("div");
+        card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5";
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <h4 class="font-semibold text-sm">${a}</h4>
+            <span class="text-[11px] px-2 py-0.5 rounded-full border ${latest ? statusClass(latest.status) : "bg-slate-800 border-slate-700 text-slate-400"}">
+              ${latest ? latest.status : "尚無工單"}
+            </span>
+          </div>
+          <p class="text-xs text-slate-300 min-h-[34px]">${latest ? escapeHtml(latest.prompt) : "等待主控派發工單..."}</p>
+          ${latest ? `
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button onclick="quickUpdateStatus('${latest._key}','RUNNING')" class="px-2 py-1 rounded text-[11px] bg-amber-600/80 hover:bg-amber-500">2. 領單 RUNNING</button>
+              <button onclick="quickUpdateStatus('${latest._key}','DONE')" class="px-2 py-1 rounded text-[11px] bg-emerald-600/80 hover:bg-emerald-500">4. 回報 DONE</button>
+              <button onclick="quickUpdateStatus('${latest._key}','ERROR')" class="px-2 py-1 rounded text-[11px] bg-rose-600/80 hover:bg-rose-500">標記 ERROR</button>
+              <button onclick="copySingleTaskPrompt('${latest._key}')" class="px-2 py-1 rounded text-[11px] bg-indigo-600/80 hover:bg-indigo-500">複製指令</button>
+            </div>
+          ` : ""}
+        `;
+        grid.appendChild(card);
+      });
+
+      const allDone = list.length > 0 && list.every(t => t.status === "DONE");
+      const badge = document.getElementById("batchGateBadge");
+      badge.textContent = allDone ? "全部任務已 DONE，可進行最終彙整" : `進度：${list.filter(t=>t.status==="DONE").length} / ${list.length} DONE`;
+      badge.className = allDone
+        ? "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-300"
+        : "text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300";
+    }
+
+    function renderRoles() {
+      const container = document.getElementById("tab-roles-capture");
+      container.innerHTML = "";
+      state.roles.forEach((r) => {
+        const card = document.createElement("div");
+        card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2";
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono px-2 py-0.5 rounded bg-indigo-600/20 text-indigo-300 border border-indigo-500/30">${escapeHtml(r.id)}</span>
+            <span class="text-[11px] text-slate-400">${escapeHtml(r.profile)}</span>
+          </div>
+          <h3 class="font-semibold text-base">${escapeHtml(r.name)}</h3>
+          <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(r.focus)}</p>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    // ==================== 工單 CRUD ====================
+    window.openTaskModal = function () {
+      const nextSeq = getTasksArray().length + 1;
+      document.getElementById("taskModalTitle").textContent = "新增任務工單";
+      document.getElementById("editTaskKey").value = "";
+      document.getElementById("fTaskId").value = generateTaskId(nextSeq);
+      document.getElementById("fAssignee").value = "Muse1號";
+      document.getElementById("fStatus").value = "PENDING";
+      document.getElementById("fRetryCount").value = 0;
+      document.getElementById("fPrompt").value = "";
+      document.getElementById("fInputPath").value = state.meta.defaultInputPath || "C:\\MuseHub\\raw\\data.xlsx";
+      document.getElementById("fOutputPath").value = state.meta.defaultOutputPath || "muse主控雲端硬碟150G對應資料夾";
+      document.getElementById("fOutputText").value = "";
+      document.getElementById("taskModal").classList.remove("hidden");
+      document.getElementById("taskModal").classList.add("flex");
+    };
+
+    window.editTask = function (key) {
+      const t = state.tasks[key];
+      if (!t) return;
+      document.getElementById("taskModalTitle").textContent = "編輯任務工單";
+      document.getElementById("editTaskKey").value = key;
+      document.getElementById("fTaskId").value = t.task_id || key;
+      document.getElementById("fAssignee").value = t.assignee || "Muse1號";
+      document.getElementById("fStatus").value = t.status || "PENDING";
+      document.getElementById("fRetryCount").value = t.retry_count || 0;
+      document.getElementById("fPrompt").value = t.prompt || "";
+      document.getElementById("fInputPath").value = t.input_path || "";
+      document.getElementById("fOutputPath").value = t.output_path || "";
+      document.getElementById("fOutputText").value = t.output_text || "";
+      document.getElementById("taskModal").classList.remove("hidden");
+      document.getElementById("taskModal").classList.add("flex");
+    };
+
+    window.closeTaskModal = function () {
+      document.getElementById("taskModal").classList.add("hidden");
+      document.getElementById("taskModal").classList.remove("flex");
+    };
+
+    document.getElementById("taskForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const existingKey = document.getElementById("editTaskKey").value;
+      const taskId = document.getElementById("fTaskId").value.trim();
+      const key = existingKey || taskId.replace(/[.#$/[\]]/g, "_");
+      const payload = {
+        task_id: taskId,
+        assignee: document.getElementById("fAssignee").value,
+        status: document.getElementById("fStatus").value,
+        prompt: document.getElementById("fPrompt").value.trim(),
+        input_path: document.getElementById("fInputPath").value.trim(),
+        output_path: document.getElementById("fOutputPath").value.trim(),
+        retry_count: Number(document.getElementById("fRetryCount").value) || 0,
+        output_text: document.getElementById("fOutputText").value.trim(),
+        updated_at: nowFormatted()
+      };
+      await set(ref(db, `museHub/tasks/${key}`), payload);
+      await touchLastSaved();
+      closeTaskModal();
+      showToast(`已儲存工單 ${taskId}`);
+    });
+
+    window.quickUpdateStatus = async function (key, status) {
+      await update(ref(db, `museHub/tasks/${key}`), { status, updated_at: nowFormatted() });
+      await touchLastSaved();
+      showToast(`狀態已更新為 ${status}`);
+    };
+
+    window.deleteTask = async function (key) {
+      if (!confirm("確定要刪除此筆工單嗎？")) return;
+      await remove(ref(db, `museHub/tasks/${key}`));
+      await touchLastSaved();
+      showToast("已刪除工單");
+    };
+
+    // ==================== 5 步驟自動化輔助 ====================
+    window.dispatchFourTasks = async function () {
+      const goal = document.getElementById("masterGoalInput").value.trim();
+      if (!goal) return showToast("請先輸入主控總目標");
+      const inputPath = document.getElementById("defaultInputPath").value.trim();
+      const outputPath = document.getElementById("defaultOutputPath").value.trim();
+      const baseCount = getTasksArray().length;
+      const roles = [
+        { a: "Muse1號", p: `針對「${goal}」蒐集背景情報、關鍵限制與外部參考重點並存檔。` },
+        { a: "Muse2號", p: `針對「${goal}」拆解執行步驟、量化指標與所需資源並存檔。` },
+        { a: "Muse3號", p: `針對「${goal}」產出結構化文件草案或報告核心架構並存檔。` },
+        { a: "Muse4號", p: `針對「${goal}」執行風險審查、盲點抓漏與驗收查核項並存檔。` }
+      ];
+      const updates = {};
+      roles.forEach((item, i) => {
+        const tid = generateTaskId(baseCount + i + 1);
+        const key = tid.replace(/[.#$/[\]]/g, "_");
+        updates[`museHub/tasks/${key}`] = {
+          task_id: tid,
+          assignee: item.a,
+          status: "PENDING",
+          prompt: item.p,
+          input_path: inputPath,
+          output_path: outputPath,
+          retry_count: 0,
+          output_text: "",
+          updated_at: nowFormatted()
+        };
+      });
+      updates["museHub/meta/lastSaved"] = nowFormatted();
+      await update(ref(db), updates);
+      showToast("已成功派發 4 筆 PENDING 工單！");
+    };
+
+    window.autoRetryErrors = async function () {
+      const targets = getTasksArray().filter(t => t.status === "ERROR" && (Number(t.retry_count) || 0) < 2);
+      if (targets.length === 0) return showToast("目前沒有 retry_count < 2 的異常工單");
+      const updates = {};
+      targets.forEach(t => {
+        updates[`museHub/tasks/${t._key}/status`] = "PENDING";
+        updates[`museHub/tasks/${t._key}/retry_count`] = (Number(t.retry_count) || 0) + 1;
+        updates[`museHub/tasks/${t._key}/updated_at`] = nowFormatted();
+      });
+      updates["museHub/meta/lastSaved"] = nowFormatted();
+      await update(ref(db), updates);
+      showToast(`已自動重派 ${targets.length} 筆異常工單`);
+    };
+
+    window.copySingleTaskPrompt = function (key) {
+      const t = state.tasks[key];
+      if (!t) return;
+      const text = `[工單] task_id=${t.task_id} | assignee=${t.assignee}\n指令：${t.prompt}\n參考資料：${t.input_path}\n產出位置：${t.output_path}\n請完成後將狀態更新為 DONE 並回報摘要。`;
+      navigator.clipboard.writeText(text).then(() => showToast(`已複製 ${t.task_id} 指令`));
+    };
+
+    window.copyMasterSplitPrompt = function () {
+      const goal = document.getElementById("masterGoalInput").value.trim() || "（尚未填寫）";
+      const text = `你是主控 Muse (Master / PM)。\n總目標：${goal}\n請拆解為 4 份互不重疊的子任務，分別指派給 Muse1號～Muse4號，附上明確的 output_path 與驗收標準。`;
+      navigator.clipboard.writeText(text).then(() => showToast("已複製主控拆解 Prompt"));
+    };
+
+    window.copySynthesisPrompt = function () {
+      const list = getTasksArray();
+      const body = list.map(t => `- [${t.task_id}] ${t.assignee} (${t.status}): ${t.output_text || t.prompt}`).join("\n");
+      const text = `你是主控 Muse，請彙整以下任務看板產出，交叉比對後交付最終報告：\n\n${body}`;
+      navigator.clipboard.writeText(text).then(() => showToast("已複製主控彙整 Prompt"));
+    };
+
+    // ==================== Excel 匯入 / 匯出 ====================
+    window.triggerExcelImport = function () {
+      document.getElementById("excelImportInput").click();
+    };
+
+    document.getElementById("excelImportInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const data = await file.arrayBuffer();
+      const wb = XLSX.read(data, { type: "array" });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws);
+      if (!rows.length) return showToast("Excel 檔案內沒有資料");
+      const updates = {};
+      rows.forEach((row, idx) => {
+        const tid = String(row.task_id || generateTaskId(idx + 1)).trim();
+        const key = tid.replace(/[.#$/[\]]/g, "_");
+        updates[`museHub/tasks/${key}`] = {
+          task_id: tid,
+          assignee: row.assignee || "Muse1號",
+          status: row.status || "PENDING",
+          prompt: row.prompt || "",
+          input_path: row.input_path || "",
+          output_path: row.output_path || "",
+          retry_count: Number(row.retry_count) || 0,
+          output_text: row.output_text || "",
+          updated_at: nowFormatted()
+        };
+      });
+      updates["museHub/meta/lastSaved"] = nowFormatted();
+      await update(ref(db), updates);
+      e.target.value = "";
+      showToast(`已匯入 ${rows.length} 筆工單至 Firebase`);
+    });
+
+    window.exportTasksExcel = function (tabName) {
+      const rows = getTasksArray().map(t => ({
+        task_id: t.task_id,
+        assignee: t.assignee,
+        status: t.status,
+        prompt: t.prompt,
+        input_path: t.input_path,
+        output_path: t.output_path,
+        retry_count: t.retry_count || 0,
+        output_text: t.output_text || "",
+        updated_at: t.updated_at || ""
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ task_id: "", assignee: "Muse1號", status: "PENDING", prompt: "", input_path: "", output_path: "", retry_count: 0, output_text: "" }]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Muse任務看板");
+      XLSX.writeFile(wb, `MuseHub_${tabName}_${new Date().toISOString().slice(0,10)}.xlsx`);
+      showToast("已匯出 Excel 檔案");
+    };
+
+    // ==================== GitHub JSON / Markdown 匯出 ====================
+    window.exportGitHubJSON = function () {
+      const blob = new Blob([JSON.stringify({ meta: state.meta, tasks: getTasksArray() }, null, 2)], { type: "application/json" });
+      downloadBlob(blob, "muse_tasks.json");
+    };
+
+    window.exportGitHubMarkdown = function () {
+      const rows = getTasksArray().map(t =>
+        `| ${t.task_id} | ${t.assignee} | ${t.status} | ${t.prompt} | ${t.input_path} | ${t.output_path} | ${t.retry_count || 0} |`
+      ).join("\n");
+      const md = `# Muse 星狀串連任務看板\n\n| task_id | assignee | status | prompt | input_path | output_path | retry_count |\n| --- | --- | --- | --- | --- | --- | --- |\n${rows}\n`;
+      downloadBlob(new Blob([md], { type: "text/markdown;charset=utf-8" }), "muse_tasks.md");
+    };
+
+    window.downloadMarkdownReport = function () {
+      const md = `# Muse 最終彙整報告\n\n- 最後儲存時間：${state.meta.lastSaved || nowFormatted()}\n\n${state.meta.finalReport || "（尚未填寫）"}\n`;
+      downloadBlob(new Blob([md], { type: "text/markdown;charset=utf-8" }), "muse_final_report.md");
+    };
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`已下載 ${filename}`);
+    }
+
+    // ==================== 高畫質 PNG / PDF 匯出 ====================
+    window.exportElementPNG = async function (elementId, filename) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      showToast("正在產生高畫質 PNG...");
+      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#0f172a", useCORS: true });
+      const link = document.createElement("a");
+      link.download = `${filename}_${new Date().toISOString().slice(0,10)}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      showToast("已匯出高畫質 PNG");
+    };
+
+    window.exportElementPDF = async function (elementId, filename) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      showToast("正在產生高畫質 PDF...");
+      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#0f172a", useCORS: true });
+      const imgData = canvas.toDataURL("image/png");
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({
+        orientation: canvas.width > canvas.height ? "l" : "p",
+        unit: "px",
+        format: [canvas.width, canvas.height]
+      });
+      pdf.addImage(imgData, "PNG", 0, 0, canvas.width, canvas.height);
+      pdf.save(`${filename}_${new Date().toISOString().slice(0,10)}.pdf`);
+      showToast("已匯出 PDF");
+    };
+
+    // ==================== 分頁切換 ====================
+    window.switchTab = function (tabId) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById(`tab-${tabId}`).classList.remove("hidden");
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        b.classList.toggle("tab-active", b.dataset.tab === tabId);
+      });
+      if (tabId === "overview") renderOverview();
+    };
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    lucide.createIcons();
+  </script>
+</body>
+</html>
